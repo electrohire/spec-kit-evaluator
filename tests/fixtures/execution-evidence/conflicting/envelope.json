@@ -1,0 +1,50 @@
+{
+  "contract": "aee.execution-evidence",
+  "contract_version": "1.0",
+  "requirements": [
+    {
+      "outcome": "verified_passing",
+      "records": [
+        {
+          "applicability": {
+            "missing_test_ids": [],
+            "relevant_changes": [],
+            "status": "applies",
+            "understated_scope_paths": []
+          },
+          "claimed_producer_class": "locally_observed",
+          "content_hash": "60fd7f3c7edf1937c7c5c1b7be016f5e69aac2bf1a60f8bd84c4c1a8fe92e34d",
+          "counted": true,
+          "date_freshness": null,
+          "effective_producer_class": "locally_observed",
+          "outcome": "verified_passing",
+          "record_id": "run-conflict-pass",
+          "superseded_by": null
+        }
+      ],
+      "requirement_id": "R1"
+    },
+    {
+      "outcome": "failed",
+      "records": [
+        {
+          "applicability": {
+            "missing_test_ids": [],
+            "relevant_changes": [],
+            "status": "applies",
+            "understated_scope_paths": []
+          },
+          "claimed_producer_class": "locally_observed",
+          "content_hash": "2cba7a02315dfe8b34e3f79456944bc7f4464a2997f373cec30eb83136e975a0",
+          "counted": true,
+          "date_freshness": null,
+          "effective_producer_class": "locally_observed",
+          "outcome": "failed",
+          "record_id": "run-conflict-fail",
+          "superseded_by": null
+        }
+      ],
+      "requirement_id": "R2"
+    }
+  ]
+}

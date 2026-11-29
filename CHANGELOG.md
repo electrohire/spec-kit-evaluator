@@ -9,6 +9,14 @@ All notable changes to the Evaluator Contract extension will be documented in th
   AEE provisions runtime dependencies on first use.
 
 ### Added
+- Execution-evidence contract adapter (engine Spec 009 R6): Python, Bash, and
+  PowerShell adapters validate an AEE execution-evidence contract envelope
+  (`aee.execution-evidence` v1.0) and emit a standard evaluator result at any
+  existing phase, composing the engine's per-requirement outcomes into the
+  gate vocabulary without rescaling them; an unknown contract version is an
+  explicit blocking error outcome, never a pass. OD-009-2 settled in the same
+  change: the representation is a compatible existing-phase envelope, not a
+  new phase (specs/002-execution-evidence-contract/).
 - Run coverage-guided Atheris composition fuzzing through ClusterFuzzLite, with
   shared corpus/invariant tests on Linux, macOS, and Windows.
 

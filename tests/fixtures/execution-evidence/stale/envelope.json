@@ -1,0 +1,57 @@
+{
+  "contract": "aee.execution-evidence",
+  "contract_version": "1.0",
+  "requirements": [
+    {
+      "outcome": "stale",
+      "records": [
+        {
+          "applicability": {
+            "missing_test_ids": [],
+            "relevant_changes": [
+              "src/aee/execution.py"
+            ],
+            "status": "stale",
+            "understated_scope_paths": []
+          },
+          "claimed_producer_class": "locally_observed",
+          "content_hash": "25432f7e87efaf4045a79ffd088203fb0fce116e62d7b68a865dbb49a0972de0",
+          "counted": true,
+          "date_freshness": null,
+          "effective_producer_class": "locally_observed",
+          "outcome": "stale",
+          "record_id": "run-stale-r1",
+          "superseded_by": null
+        }
+      ],
+      "requirement_id": "R1"
+    },
+    {
+      "outcome": "unknown",
+      "records": [
+        {
+          "applicability": {
+            "missing_test_ids": [],
+            "relevant_changes": [],
+            "status": "unknown",
+            "understated_scope_paths": []
+          },
+          "claimed_producer_class": "locally_observed",
+          "content_hash": "291e93b1248678ae0305e2e579e3d3c71ab1c695dad77fe035e6bc88bdeebbc4",
+          "counted": true,
+          "date_freshness": null,
+          "effective_producer_class": "locally_observed",
+          "outcome": "unknown",
+          "record_id": "run-unknown-r2",
+          "superseded_by": null
+        }
+      ],
+      "requirement_id": "R2"
+    },
+    {
+      "outcome": "missing",
+      "records": [],
+      "requirement_id": "R3"
+    }
+  ]
+}
