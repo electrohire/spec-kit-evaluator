@@ -17,6 +17,7 @@ The Evaluator Contract extension gives every evaluator the same envelope:
 - **Contradictions are preserved.** Conflicting findings are kept and named in the composed result, not averaged into a false consensus.
 - **No evidence is a block, not a pass.** Composition fails closed: an empty result set composes to block, and a malformed result counts as a blocking violation, never a silent skip.
 - **Outcomes a pipeline can gate on.** Every result ends in a bounded next action (pass, warn, iterate, clarify, gather_evidence, or block), and the composers report it with plain exit codes (0, 1, 2) that CI can enforce.
+- **Execution evidence, composed.** Adapters in all three shells read the AEE engine's execution-evidence contract envelope — whether the tests behind a requirement actually ran, on this code, from a credited producer — and emit a standard result at any existing phase, so execution evidence gates alongside every other evaluator. An unknown contract version is a blocking error outcome, never a pass.
 - **Same contract in three shells.** The Python, Bash, and PowerShell composers implement the same composition contract, verified against a shared fixture corpus.
 
 OpenSSF Best Practices Passing criteria: 100% met (self-assessment, verified 2026-10-16).

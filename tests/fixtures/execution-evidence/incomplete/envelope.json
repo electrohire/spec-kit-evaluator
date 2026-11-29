@@ -1,0 +1,28 @@
+{
+  "contract": "aee.execution-evidence",
+  "contract_version": "1.0",
+  "requirements": [
+    {
+      "outcome": "incomplete",
+      "records": [
+        {
+          "applicability": {
+            "missing_test_ids": [],
+            "relevant_changes": [],
+            "status": "applies",
+            "understated_scope_paths": []
+          },
+          "claimed_producer_class": "locally_observed",
+          "content_hash": "0773ad30ff4d760bc1d40ec89c3e8c3aede9b0cbfa68c27c8cc4ffe7f06eb2d2",
+          "counted": true,
+          "date_freshness": null,
+          "effective_producer_class": "locally_observed",
+          "outcome": "incomplete",
+          "record_id": "run-partial",
+          "superseded_by": null
+        }
+      ],
+      "requirement_id": "R1"
+    }
+  ]
+}

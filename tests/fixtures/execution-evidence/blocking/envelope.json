@@ -1,0 +1,50 @@
+{
+  "contract": "aee.execution-evidence",
+  "contract_version": "1.0",
+  "requirements": [
+    {
+      "outcome": "collection_error",
+      "records": [
+        {
+          "applicability": {
+            "missing_test_ids": [],
+            "relevant_changes": [],
+            "status": "applies",
+            "understated_scope_paths": []
+          },
+          "claimed_producer_class": "locally_observed",
+          "content_hash": "5a6088392394112cb239003ba32abd8d8da3a0f22cca05773e32684675ab40e8",
+          "counted": true,
+          "date_freshness": null,
+          "effective_producer_class": "locally_observed",
+          "outcome": "collection_error",
+          "record_id": "run-collection-error",
+          "superseded_by": null
+        }
+      ],
+      "requirement_id": "R1"
+    },
+    {
+      "outcome": "untrusted",
+      "records": [
+        {
+          "applicability": {
+            "missing_test_ids": [],
+            "relevant_changes": [],
+            "status": "applies",
+            "understated_scope_paths": []
+          },
+          "claimed_producer_class": "locally_observed",
+          "content_hash": "6dcc55348dfcc0892cd760a42236fe8c57e90054e5caf7d06ec55b2068f3369c",
+          "counted": true,
+          "date_freshness": null,
+          "effective_producer_class": "locally_observed",
+          "outcome": "untrusted",
+          "record_id": "run-tampered",
+          "superseded_by": null
+        }
+      ],
+      "requirement_id": "R2"
+    }
+  ]
+}
