@@ -27,6 +27,7 @@ Run:  python3 -m unittest discover -s tests -v
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -73,7 +74,7 @@ def _run_python_adapter(envelope: Path) -> tuple[dict, int]:
     proc = subprocess.run(
         [sys.executable, str(PY_ADAPTER), "--envelope", str(envelope),
          "--phase", PHASE],
-        capture_output=True, text=True, timeout=60)
+        capture_output=True, encoding="utf-8", timeout=60)
     return _parse_stdout_json(proc.stdout), proc.returncode
 
 
@@ -81,7 +82,7 @@ def _run_bash_adapter(envelope: Path) -> tuple[dict, int]:
     proc = subprocess.run(
         ["bash", str(SH_ADAPTER), "--envelope", str(envelope),
          "--phase", PHASE],
-        capture_output=True, text=True, timeout=60)
+        capture_output=True, encoding="utf-8", timeout=60)
     return _parse_stdout_json(proc.stdout), proc.returncode
 
 
@@ -89,7 +90,7 @@ def _run_powershell_adapter(envelope: Path) -> tuple[dict, int]:
     proc = subprocess.run(
         ["pwsh", "-NoProfile", "-File", str(PS_ADAPTER),
          "-Envelope", str(envelope), "-Phase", PHASE],
-        capture_output=True, text=True, timeout=120)
+        capture_output=True, encoding="utf-8", timeout=120)
     return _parse_stdout_json(proc.stdout), proc.returncode
 
 
@@ -102,7 +103,10 @@ def _normalized(result: dict) -> dict:
 
 def _legs() -> list[tuple[str, object]]:
     legs: list[tuple[str, object]] = [("python", _run_python_adapter)]
-    if shutil.which("bash") and shutil.which("jq"):
+    # On Windows, `bash` resolves to the WSL launcher stub, which is
+    # not a usable POSIX bash; the bash leg is exercised on POSIX
+    # hosts (the same discipline as tests/test_compose_parity.py).
+    if os.name != "nt" and shutil.which("bash") and shutil.which("jq"):
         legs.append(("bash", _run_bash_adapter))
     if shutil.which("pwsh"):
         legs.append(("powershell", _run_powershell_adapter))
@@ -214,7 +218,7 @@ def _run_composers(results_dir: Path) -> dict[str, tuple[str, int]]:
          "--phase", PHASE, "--strategy", "strict", "--json"],
         capture_output=True, text=True, timeout=60)
     outcomes["python"] = (_parse_stdout_json(proc.stdout)["outcome"], proc.returncode)
-    if shutil.which("bash") and shutil.which("jq"):
+    if os.name != "nt" and shutil.which("bash") and shutil.which("jq"):
         proc = subprocess.run(
             ["bash", str(SH_COMPOSE), "--results-dir", str(results_dir),
              "--phase", PHASE, "--strategy", "strict"],

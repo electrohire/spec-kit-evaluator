@@ -573,6 +573,12 @@ def adapt(envelope_path: Path, phase: str) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The result is JSON consumed byte-for-byte across shells: stdout
+    # and stderr are UTF-8 regardless of the host locale encoding.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(
         description="Adapt an AEE execution-evidence contract envelope "
         "to a standard evaluator result."

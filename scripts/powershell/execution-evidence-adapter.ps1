@@ -46,6 +46,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# The result is JSON consumed byte-for-byte across shells: stdout is
+# UTF-8 regardless of the host console code page (the Python adapter
+# reconfigures its stdio the same way).
+try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new() } catch { }
+
 $script:ContractName = "aee.execution-evidence"
 $script:SupportedVersions = @("1.0")
 $script:Phases = @(
