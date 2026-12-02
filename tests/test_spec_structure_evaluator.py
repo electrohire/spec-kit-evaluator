@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import jsonschema
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "python" / "spec_structure_evaluator.py"
 COMPOSE = REPO_ROOT / "scripts" / "python" / "compose_results.py"
@@ -24,11 +26,6 @@ SCHEMA = REPO_ROOT / "schemas" / "evaluator-result.schema.json"
 REGISTRY = REPO_ROOT / "evaluators.yml"
 FIXTURES = REPO_ROOT / "examples" / "fixtures" / "spec-structure"
 PINNED_TS = "2026-01-01T00:00:00Z"
-
-try:
-    import jsonschema
-except ImportError:  # pragma: no cover
-    jsonschema = None
 
 try:
     import yaml
@@ -63,14 +60,12 @@ class EvaluatorBehaviourTests(unittest.TestCase):
         self.assertEqual(result["evaluator"]["id"], "spec-structure")
         self.assertEqual(result["next_action"]["kind"], "pass")
 
-    @unittest.skipUnless(jsonschema, "jsonschema not installed")
     def test_passing_result_is_schema_valid(self):
         result = self.mod.evaluate_spec_structure(
             FIXTURES / "passing", "after_specify", PINNED_TS)
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
         jsonschema.validate(instance=result, schema=schema)
 
-    @unittest.skipUnless(jsonschema, "jsonschema not installed")
     def test_failing_result_is_schema_valid(self):
         result = self.mod.evaluate_spec_structure(
             FIXTURES / "failing", "after_specify", PINNED_TS)
@@ -178,7 +173,7 @@ class WalkthroughTests(unittest.TestCase):
             comp = subprocess.run(
                 [sys.executable, str(COMPOSE),
                  "--results-dir", str(results_dir),
-                 "--phase", phase, "--strategy", "strict", "--json"],
+                 "--phase", phase, "--strategy", "strict"],
                 capture_output=True, text=True, timeout=60)
             self.assertEqual(comp.returncode, expected_compose_rc, comp.stderr)
             composed = json.loads(comp.stdout)

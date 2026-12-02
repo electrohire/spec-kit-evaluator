@@ -17,7 +17,7 @@ The Evaluator Contract extension gives every evaluator the same envelope:
 - **Contradictions are preserved.** Conflicting findings are kept and named in the composed result, not averaged into a false consensus.
 - **No evidence is a block, not a pass.** Composition fails closed: an empty result set composes to block, and a malformed result counts as a blocking violation, never a silent skip.
 - **Outcomes a pipeline can gate on.** Every result ends in a bounded next action (pass, warn, iterate, clarify, gather_evidence, or block), and the composers report it with plain exit codes (0, 1, 2) that CI can enforce.
-- **Execution evidence, composed.** Adapters in all three shells read the AEE engine's execution-evidence contract envelope — whether the tests behind a requirement actually ran, on this code, from a credited producer — and emit a standard result at any existing phase, so execution evidence gates alongside every other evaluator. An unknown contract version is a blocking error outcome, never a pass.
+- **Execution evidence, composed (unreleased).** Adapters in all three shells read the AEE engine's execution-evidence contract envelope — whether the tests behind a requirement actually ran, on this code, from a credited producer — and emit a standard result at any existing phase, so execution evidence gates alongside every other evaluator. An unknown contract version is a blocking error outcome, never a pass. The adapters are in the changelog's Unreleased section; the v1.1.2 install pin does not include them yet.
 - **Same contract in three shells.** The Python, Bash, and PowerShell composers implement the same composition contract, verified against a shared fixture corpus.
 
 OpenSSF Best Practices Passing criteria: 100% met (self-assessment, verified 2026-10-16).
@@ -212,7 +212,7 @@ print('emitted result is schema-valid; outcome:', result['outcome'])
 
 # 4. Compose (the run command's results-directory flow)
 python3 scripts/python/compose_results.py \
-  --results-dir /tmp/evaluator-results --phase after_specify --strategy strict --json
+  --results-dir /tmp/evaluator-results --phase after_specify --strategy strict
 ```
 
 Expected: the emitted result has `outcome: "pass"` and the composed result has `outcome: "pass"` with `evaluator_count: 1`. Repeat with `examples/fixtures/spec-structure/failing` (missing `plan.md` and `assessment.json`, a claim with no falsification test, a strict-load-invalid claim, uncovered requirements) — the emitted and composed outcomes are `block`, and every defect is named in the findings.
@@ -286,8 +286,14 @@ spec-kit-evaluator/
 ├── scripts/
 │   ├── python/spec_structure_evaluator.py  # Reference evaluator (FR-7)
 │   ├── python/compose_results.py      # Composition (Python)
+│   ├── python/execution_evidence_adapter.py # Execution-evidence adapter (Python)
 │   ├── bash/compose-results.sh        # Composition (Bash)
-│   └── powershell/compose-results.ps1 # Composition (PowerShell)
+│   ├── bash/execution-evidence-adapter.sh # Execution-evidence adapter (Bash)
+│   ├── powershell/compose-results.ps1 # Composition (PowerShell)
+│   └── powershell/execution-evidence-adapter.ps1 # Execution-evidence adapter (PowerShell)
+├── specs/                             # Contract specs (001 lane-paired composition, 002 execution-evidence)
+├── skills/                            # Packaged skill copies of the commands
+├── fuzz/                              # Fuzz corpus + instrumented composer target
 ├── examples/
 │   ├── demo.py                        # Quick-start demo
 │   └── fixtures/spec-structure/       # Passing + failing fixture specs

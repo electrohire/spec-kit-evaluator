@@ -348,7 +348,12 @@ def main() -> None:
     print()
     print(S)
     print(f"  Results written to: {results_dir}")
-    print(f"  Run again with: python {Path(__file__).relative_to(Path.cwd())}")
+    try:
+        shown_path = Path(__file__).relative_to(Path.cwd())
+    except ValueError:
+        # Run from outside the repository tree: show the absolute path.
+        shown_path = Path(__file__)
+    print(f"  Run again with: python {shown_path}")
     print(S)
     print()
 

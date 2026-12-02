@@ -40,7 +40,7 @@ Exit codes (gate contract, mirroring speckit.evaluator.report.md):
 Usage:
     compose_results.py --results-dir <path> --phase <phase>
                        [--strategy strict|majority|optimistic]
-                       [--output <path>] [--json]
+                       [--output <path>]
 """
 
 from __future__ import annotations
@@ -870,13 +870,6 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Write composed result to this file instead of stdout.",
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        default=False,
-        help="Output raw JSON to stdout (default when --output is not specified).",
-    )
-
     args = parser.parse_args(argv)
 
     try:

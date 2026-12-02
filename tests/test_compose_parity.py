@@ -187,7 +187,7 @@ def _parse_stdout_json(stdout: str) -> dict:
 def _run_python_composed(results_dir: Path, strategy: str) -> tuple[dict, int]:
     proc = subprocess.run(
         [sys.executable, str(PY_COMPOSE), "--results-dir", str(results_dir),
-         "--phase", PHASE, "--strategy", strategy, "--json"],
+         "--phase", PHASE, "--strategy", strategy],
         capture_output=True, text=True, timeout=60)
     return _parse_stdout_json(proc.stdout), proc.returncode
 

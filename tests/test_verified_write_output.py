@@ -1,10 +1,12 @@
 """Verified-write retrofit tests (fleet standard, 2026-10-28).
 
 The writer is embedded in each script (they ship as single
-declared files), so the unit tests exercise the composer's copy
-through a module load. It lands exact bytes, recovers through the
-fresh-subprocess attempt when in-process writes keep failing,
-refuses empty content, and raises when every attempt fails.
+declared files), so the unit tests load BOTH scripts' copies and
+run every failure-injection test against each of them — a fix or
+a regression in either copy is caught. It lands exact bytes,
+recovers through the fresh-subprocess attempt when in-process
+writes keep failing, refuses empty content, and raises when every
+attempt fails.
 End to end: both scripts' --output paths produce files whose bytes
 parse back to the emitted result.
 
@@ -28,17 +30,19 @@ COMPOSE = SCRIPTS / "compose_results.py"
 EVALUATOR = SCRIPTS / "spec_structure_evaluator.py"
 
 
-def _load_composer():
-    spec = importlib.util.spec_from_file_location("compose_results", COMPOSE)
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-composer = _load_composer()
-SafeWriteError = composer.SafeWriteError
-write_text_verified = composer.write_text_verified
+MODULES = {
+    "compose_results": _load_module("compose_results", COMPOSE),
+    "spec_structure_evaluator": _load_module(
+        "spec_structure_evaluator", EVALUATOR),
+}
 
 
 class VerifiedWriteUnitTests(unittest.TestCase):
@@ -50,34 +54,47 @@ class VerifiedWriteUnitTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_round_trip_exact_bytes(self):
-        target = self.dir / "result.json"
-        result = write_text_verified(target, '{"outcome": "pass"}\n')
-        self.assertEqual(target.read_bytes(), b'{"outcome": "pass"}\n')
-        self.assertEqual(result["bytes"], 20)
+        for label, mod in MODULES.items():
+            with self.subTest(module=label):
+                target = self.dir / f"result-{label}.json"
+                result = mod.write_text_verified(
+                    target, '{"outcome": "pass"}\n')
+                self.assertEqual(
+                    target.read_bytes(), b'{"outcome": "pass"}\n')
+                self.assertEqual(result["bytes"], 20)
 
     def test_empty_content_refused(self):
-        with self.assertRaises(ValueError):
-            write_text_verified(self.dir / "empty.json", "")
+        for label, mod in MODULES.items():
+            with self.subTest(module=label):
+                with self.assertRaises(ValueError):
+                    mod.write_text_verified(self.dir / "empty.json", "")
 
     def test_recovers_via_child_when_local_attempts_fail(self):
-        target = self.dir / "result.json"
-        with mock.patch.object(composer, "_try_write_once", return_value=False):
-            # The child is a fresh interpreter running an inline
-            # bootstrap, so patching this process's local attempt
-            # does not affect it.
-            result = write_text_verified(target, "payload\n")
-        self.assertTrue(result["via"].startswith("child-"))
-        self.assertEqual(target.read_bytes(), b"payload\n")
+        for label, mod in MODULES.items():
+            with self.subTest(module=label):
+                target = self.dir / f"result-{label}.json"
+                with mock.patch.object(
+                        mod, "_try_write_once", return_value=False):
+                    # The child is a fresh interpreter running an
+                    # inline bootstrap, so patching this process's
+                    # local attempt does not affect it.
+                    result = mod.write_text_verified(target, "payload\n")
+                self.assertTrue(result["via"].startswith("child-"))
+                self.assertEqual(target.read_bytes(), b"payload\n")
 
     def test_total_failure_raises_and_writes_nothing(self):
-        target = self.dir / "result.json"
-        with (
-            mock.patch.object(composer, "_try_write_once", return_value=False),
-            mock.patch.object(composer, "_try_child_write", return_value=False),
-        ):
-            with self.assertRaises(SafeWriteError):
-                write_text_verified(target, "payload\n")
-        self.assertFalse(target.exists())
+        for label, mod in MODULES.items():
+            with self.subTest(module=label):
+                target = self.dir / f"result-{label}.json"
+                with (
+                    mock.patch.object(
+                        mod, "_try_write_once", return_value=False),
+                    mock.patch.object(
+                        mod, "_try_child_write", return_value=False),
+                ):
+                    with self.assertRaises(mod.SafeWriteError):
+                        mod.write_text_verified(target, "payload\n")
+                self.assertFalse(target.exists())
 
 
 class OutputPathEndToEndTests(unittest.TestCase):
