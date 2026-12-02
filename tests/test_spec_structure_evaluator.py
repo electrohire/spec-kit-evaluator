@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import jsonschema
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "python" / "spec_structure_evaluator.py"
 COMPOSE = REPO_ROOT / "scripts" / "python" / "compose_results.py"
@@ -24,8 +26,6 @@ SCHEMA = REPO_ROOT / "schemas" / "evaluator-result.schema.json"
 REGISTRY = REPO_ROOT / "evaluators.yml"
 FIXTURES = REPO_ROOT / "examples" / "fixtures" / "spec-structure"
 PINNED_TS = "2026-01-01T00:00:00Z"
-
-import jsonschema
 
 try:
     import yaml
