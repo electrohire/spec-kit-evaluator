@@ -34,8 +34,11 @@ Contract discipline (Spec 009 R6.2):
   pass and never a guess. A malformed envelope fails closed the
   same way. Validation mirrors the engine's strict loader
   (``aee.execution_contract.load_contract_envelope``) check for
-  check, in the same order, with the same problem strings, so the
-  Python, Bash, and PowerShell adapters refuse identically.
+  check and in the same order; the problem strings are the
+  adapters' own canonical set — identical across the Python, Bash,
+  and PowerShell adapters, so the three refuse identically — not
+  the engine loader's strings (the loader's carry its own
+  reader-context suffixes).
 * The envelope's per-requirement data is carried verbatim in
   ``metadata.execution_evidence`` — references and hashes included —
   never merged, averaged, or rescored (the lane-pairing discipline).
@@ -160,9 +163,20 @@ _APPLICABILITY_FIELDS = frozenset(
 
 
 # ---------------------------------------------------------------------------
-# Envelope validation — mirrors the engine's strict loader, check for
-# check, in the same order, with the same problem strings.
+# Envelope validation — mirrors the engine's strict loader's checks,
+# in the same order; problem strings are the adapters' canonical set
+# (identical across the three adapters, not the loader's strings).
 # ---------------------------------------------------------------------------
+
+
+def _type_name(value: Any) -> str:
+    """Name a parsed JSON value's type as all three adapters do:
+    an integral number is 'int' whether or not the JSON text
+    carried a decimal point (jq and PowerShell do not distinguish
+    1 from 1.0; Python's float must not leak into the string)."""
+    if isinstance(value, float) and value.is_integer():
+        return "int"
+    return type(value).__name__
 
 
 def _rep(value: Any) -> str:
@@ -203,7 +217,7 @@ def validate_envelope(document: Any) -> tuple[str | None, bool]:
     a malformed-envelope one.
     """
     if not isinstance(document, dict):
-        return f"the envelope must be a JSON object, got {type(document).__name__}", False
+        return f"the envelope must be a JSON object, got {_type_name(document)}", False
     problem = _field_problem(document, _TOP_FIELDS, "the envelope")
     if problem:
         return problem, False
@@ -449,7 +463,23 @@ def adapt(envelope_path: Path, phase: str) -> dict[str, Any]:
     basename = envelope_path.name
     try:
         raw = envelope_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
+    except UnicodeError:
+        # Bytes that are not UTF-8 are not JSON either: the Bash and
+        # PowerShell adapters report this as malformed JSON (their
+        # parsers reject the bytes), so this adapter does the same.
+        problem = "malformed JSON: the envelope is not valid JSON"
+        return _error_result(
+            phase,
+            basename,
+            "EE-CONTRACT-INVALID",
+            f"Invalid execution-evidence contract envelope '{basename}': "
+            f"{problem}. The envelope was not composed; a malformed "
+            "contract fails closed, never toward pass.",
+            problem,
+            "invalid_envelope",
+            None,
+        )
+    except OSError:
         problem = "the envelope file could not be read"
         return _error_result(
             phase,
@@ -594,6 +624,9 @@ def main(argv: list[str] | None = None) -> int:
     result = adapt(args.envelope, args.phase)
     output_json = json.dumps(result, indent=2, ensure_ascii=False)
     if args.output:
+        # The PowerShell adapter creates a missing output parent
+        # directory; the Python and Bash adapters do the same.
+        args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(output_json + "\n", encoding="utf-8")
         print(f"Execution evidence result written to {args.output}")
     else:

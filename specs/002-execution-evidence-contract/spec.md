@@ -78,10 +78,14 @@ evaluator result (stdout, or a file with `--output` / `-Output`).
 
 - **Validation** mirrors the engine's strict loader
   (`aee.execution_contract.load_contract_envelope`) check for check,
-  in the same order, with the same problem strings: JSON object;
+  in the same order: JSON object;
   exact top-level fields; known contract name; supported contract
   version; per-requirement and per-record fields, outcome,
-  producer-class, applicability, and freshness vocabularies. Scalar
+  producer-class, applicability, and freshness vocabularies. The
+  problem strings are the adapters' own canonical set — identical
+  across the three adapters, deliberately not the engine loader's
+  strings (the loader's carry reader-context suffixes the adapters
+  do not reproduce). Scalar
   values in problem strings render identically in all three
   (strings single-quoted, other scalars in JSON form).
 - **Error outcomes are outcomes, not crashes.** An unsupported

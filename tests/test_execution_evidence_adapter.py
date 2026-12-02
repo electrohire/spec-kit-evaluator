@@ -101,34 +101,37 @@ def _normalized(result: dict) -> dict:
     return result
 
 
-def _legs() -> list[tuple[str, object]]:
-    legs: list[tuple[str, object]] = [("python", _run_python_adapter)]
-    # On Windows, `bash` resolves to the WSL launcher stub, which is
-    # not a usable POSIX bash; the bash leg is exercised on POSIX
-    # hosts (the same discipline as tests/test_compose_parity.py).
-    if os.name != "nt" and shutil.which("bash") and shutil.which("jq"):
-        legs.append(("bash", _run_bash_adapter))
-    if shutil.which("pwsh"):
-        legs.append(("powershell", _run_powershell_adapter))
-    return legs
-
-
 class TestAdapterParity(unittest.TestCase):
-    def test_cases_agree_across_adapters(self) -> None:
-        legs = _legs()
+    def test_python_adapter_cases(self) -> None:
         for case, expected_outcome, expected_exit in CASES:
-            envelope = FIXTURES / case / "envelope.json"
-            results: dict[str, tuple[dict, int]] = {}
-            for leg_name, runner in legs:
-                with self.subTest(case=case, leg=leg_name):
-                    result, exit_code = runner(envelope)  # type: ignore[operator]
-                    self.assertEqual(result["outcome"], expected_outcome)
-                    self.assertEqual(exit_code, expected_exit)
-                    results[leg_name] = (result, exit_code)
-            reference = _normalized(results["python"][0])
-            for leg_name, (result, _) in results.items():
-                with self.subTest(case=case, compare=leg_name):
-                    self.assertEqual(_normalized(result), reference)
+            with self.subTest(case=case):
+                result, exit_code = _run_python_adapter(
+                    FIXTURES / case / "envelope.json")
+                self.assertEqual(result["outcome"], expected_outcome)
+                self.assertEqual(exit_code, expected_exit)
+
+    def _assert_leg_matches_python(self, runner) -> None:
+        for case, expected_outcome, expected_exit in CASES:
+            with self.subTest(case=case):
+                envelope = FIXTURES / case / "envelope.json"
+                reference, _ = _run_python_adapter(envelope)
+                result, exit_code = runner(envelope)
+                self.assertEqual(result["outcome"], expected_outcome)
+                self.assertEqual(exit_code, expected_exit)
+                self.assertEqual(_normalized(result), _normalized(reference))
+
+    @unittest.skipUnless(
+        os.name != "nt" and shutil.which("bash") and shutil.which("jq"),
+        "POSIX bash + jq required for the bash adapter leg")
+    def test_bash_adapter_matches_python(self) -> None:
+        self._assert_leg_matches_python(_run_bash_adapter)
+
+    @unittest.skipUnless(
+        shutil.which("pwsh"),
+        "pwsh not available: PowerShell adapter parity leg skipped "
+        "(exercised in CI, where runners ship pwsh)")
+    def test_powershell_adapter_matches_python(self) -> None:
+        self._assert_leg_matches_python(_run_powershell_adapter)
 
     def test_results_validate_against_the_shipped_schema(self) -> None:
         import jsonschema
@@ -254,17 +257,38 @@ class TestAdapterOutputComposes(unittest.TestCase):
             )
             return _run_composers(results_dir)
 
+    # The two outcome tests assert the Python composer leg (always
+    # present). The shell composer legs are separate skipUnless
+    # methods below, so an absent toolchain records a skip with a
+    # reason instead of silently narrowing the comparison.
     def test_passing_evidence_composes_to_the_other_evaluators_warn(self) -> None:
         outcomes = self._compose_with_other("complete")
-        for leg, (outcome, exit_code) in outcomes.items():
-            with self.subTest(leg=leg):
-                self.assertEqual((outcome, exit_code), ("warn", 0))
+        self.assertEqual(outcomes["python"], ("warn", 0))
 
     def test_conflicting_evidence_blocks_the_composition(self) -> None:
         outcomes = self._compose_with_other("conflicting")
-        for leg, (outcome, exit_code) in outcomes.items():
-            with self.subTest(leg=leg):
-                self.assertEqual((outcome, exit_code), ("block", 2))
+        self.assertEqual(outcomes["python"], ("block", 2))
+
+    def _assert_shell_leg_composes(self, leg: str) -> None:
+        for case, expected in (("complete", ("warn", 0)),
+                               ("conflicting", ("block", 2))):
+            with self.subTest(case=case):
+                outcomes = self._compose_with_other(case)
+                self.assertEqual(outcomes[leg], expected)
+                self.assertEqual(outcomes[leg], outcomes["python"])
+
+    @unittest.skipUnless(
+        os.name != "nt" and shutil.which("bash") and shutil.which("jq"),
+        "POSIX bash + jq required for the bash composer leg")
+    def test_bash_composition_matches_python(self) -> None:
+        self._assert_shell_leg_composes("bash")
+
+    @unittest.skipUnless(
+        shutil.which("pwsh"),
+        "pwsh not available: PowerShell composer leg skipped "
+        "(exercised in CI, where runners ship pwsh)")
+    def test_powershell_composition_matches_python(self) -> None:
+        self._assert_shell_leg_composes("powershell")
 
 
 if __name__ == "__main__":

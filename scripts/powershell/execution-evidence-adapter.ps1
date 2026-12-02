@@ -24,8 +24,9 @@
 #     blocking schema_violation result naming the version), never a
 #     pass. A malformed envelope fails closed the same way.
 #     Validation mirrors the engine's strict loader check for check,
-#     in the same order, with the same problem strings, in all three
-#     adapters.
+#     in the same order; the problem strings are the adapters' own
+#     canonical set, identical in all three adapters (not the engine
+#     loader's strings).
 #   * The envelope's per-requirement data is carried verbatim in
 #     metadata.execution_evidence — never merged or rescored.
 #
