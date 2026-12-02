@@ -26,6 +26,18 @@ old composers it silently became a gating `pass`; the contract now
 requires outcome pass + exit 0 from an advisory, non-gating
 composition whose metadata keeps the block visible (FR-6.6).
 
+Content parity (contradictions / model_routing): outcome and exit
+agreement cannot catch a composer that invents contradictions or
+drops routing, so the 'contradictions' and 'routing' cases also
+assert the composed `metadata.contradictory_findings` and the merged
+`model_routing` block deep-equal the Python composer's contract
+values, per implementation. The contradictions case isolates each
+branch of the rule: a same-kind pair with only supporting evidence
+(no contradiction), an evidence-only contradiction (supporting vs
+contradicting evidence kinds on same-kind findings), and a
+kind-only contradiction (positive vs negative finding kinds with
+neutral evidence).
+
 Run:  python3 -m unittest discover -s tests -v
 """
 
@@ -57,7 +69,35 @@ CASES = [
     ("appeal-majority-override", "majority", "pass", 0),
     ("appeal-majority-override", "strict", "block", 2),
     ("dedup-majority", "majority", "block", 2),
+    ("contradictions", "strict", "warn", 0),
+    ("routing", "strict", "pass", 0),
 ]
+
+# Content-parity expectations (see the module docstring). Subjects
+# appear in first-appearance order within the severity-sorted
+# findings; finding_ids keep group order.
+EXPECTED_CONTRADICTIONS = [
+    {"subject": "spec.md",
+     "finding_ids": ["beta:B-2", "beta:B-1"],
+     "description": "Conflicting findings on subject 'spec.md'"},
+    {"subject": "tasks.md",
+     "finding_ids": ["gamma:G-1", "gamma:G-2"],
+     "description": "Conflicting findings on subject 'tasks.md'"},
+]
+EXPECTED_MODEL_ROUTING = {
+    "recommended_tier": "premium",
+    "reason": "[Composed from 2 evaluator(s)] Critical decision point.",
+    "escalation_triggers": [
+        {"condition": "budget overrun", "escalate_to": "standard"},
+        {"condition": "security finding", "escalate_to": "premium"},
+    ],
+    "estimated_tokens": 5000,
+    "estimated_cost_usd": 12.5,
+    "tier_breakdown": {
+        "premium": {"estimated_cost_usd": 12.5, "estimated_tokens": 5000},
+        "standard": {"estimated_cost_usd": 4.0, "estimated_tokens": 3000},
+    },
+}
 
 # Lane-pairing cases (Spec 004 P5). All compose under `strict` to
 # outcome pass / exit 0. Expected lane_states are the exact values the
@@ -287,6 +327,46 @@ class ParityTests(unittest.TestCase):
                     _lag_sentence(py_composed["summary"]),
                     _lag_sentence(sh_composed["summary"]),
                 )
+
+    # -- Content parity (contradictions / model_routing): the
+    #    composed contradiction list and the merged routing block
+    #    must deep-equal the contract values in EVERY implementation.
+    #    Outcome/exit agreement cannot catch a composer that flags
+    #    every multi-finding subject, misses the evidence branch of
+    #    the rule, or silently drops model_routing.
+
+    def _assert_content_case(self, run_composed):
+        composed, rc = run_composed(
+            FIXTURES / "contradictions" / "results", "strict")
+        self.assertEqual((composed["outcome"], rc), ("warn", 0))
+        self.assertEqual(
+            composed["metadata"]["contradictory_findings"],
+            EXPECTED_CONTRADICTIONS)
+        self.assertNotIn("model_routing", composed)
+        composed, rc = run_composed(FIXTURES / "routing" / "results", "strict")
+        self.assertEqual((composed["outcome"], rc), ("pass", 0))
+        self.assertEqual(composed["metadata"]["contradictory_findings"], [])
+        self.assertEqual(
+            composed.get("model_routing"), EXPECTED_MODEL_ROUTING)
+        composed, _ = run_composed(
+            FIXTURES / "valid-pass" / "results", "strict")
+        self.assertNotIn("model_routing", composed)
+
+    def test_python_content_parity(self):
+        self._assert_content_case(_run_python_composed)
+
+    @unittest.skipUnless(
+        os.name != "nt" and shutil.which("bash") and shutil.which("jq"),
+        "POSIX bash + jq required for the bash composer")
+    def test_bash_content_parity(self):
+        self._assert_content_case(_run_bash_composed)
+
+    @unittest.skipUnless(
+        shutil.which("pwsh"),
+        "pwsh not available: PowerShell composer parity leg skipped "
+        "(exercised in CI, where runners ship pwsh)")
+    def test_powershell_content_parity(self):
+        self._assert_content_case(_run_powershell_composed)
 
 
 if __name__ == "__main__":

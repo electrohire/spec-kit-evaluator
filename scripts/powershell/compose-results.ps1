@@ -4,7 +4,8 @@
 #   .\compose-results.ps1 -ResultsDir <path> -Phase <phase> [-Strategy strict|majority|optimistic] [-Output <path>]
 #
 # Composition contract (Spec 003 FR-6), at parity with the Python and
-# Bash composers on outcomes and exit codes:
+# Bash composers on outcomes, exit codes, contradictory_findings
+# content, and the merged model_routing block:
 #   * Empty composition fails closed: outcome "block", exit 2, with an
 #     explicit no-results finding — never "pass".
 #   * Every input is validated against the same minimum contract
@@ -196,6 +197,76 @@ function Resolve-Outcome([string[]]$Outcomes, [string]$Strat) {
             return "pass"
         }
     }
+}
+
+function Merge-ModelRouting($Results) {
+    # The Python composer's merge, verbatim: the winning routing (by
+    # tier precedence, then tier name) contributes its tier, reason,
+    # headline estimates and tier breakdown; escalation triggers are
+    # merged across routings, deduplicated by (condition, escalate_to)
+    # with the last occurrence winning, sorted, and capped at 5.
+    # Routings without a recommended_tier carry no recommendation and
+    # are ignored. Returns $null when no input routes.
+    $routings = @()
+    foreach ($r in $Results) {
+        if ($r.PSObject.Properties["model_routing"] -and $null -ne $r.model_routing -and
+            $r.model_routing -is [System.Management.Automation.PSCustomObject] -and
+            $r.model_routing.PSObject.Properties["recommended_tier"] -and
+            $r.model_routing.recommended_tier) {
+            $routings += $r.model_routing
+        }
+    }
+    if ($routings.Count -eq 0) { return $null }
+    $precedence = @{ premium = 3; portfolio = 2; standard = 2; budget = 1 }
+    $winner = $null
+    $bestPrec = -1
+    $bestTier = ""
+    foreach ($routing in $routings) {
+        $tier = [string]$routing.recommended_tier
+        $prec = if ($precedence.ContainsKey($tier)) { $precedence[$tier] } else { 0 }
+        if ($null -eq $winner -or $prec -gt $bestPrec -or
+            ($prec -eq $bestPrec -and [string]::Compare($tier, $bestTier, $false) -gt 0)) {
+            $winner = $routing
+            $bestPrec = $prec
+            $bestTier = $tier
+        }
+    }
+    $triggerByKey = [ordered]@{}
+    foreach ($routing in $routings) {
+        if (-not $routing.PSObject.Properties["escalation_triggers"]) { continue }
+        foreach ($t in @($routing.escalation_triggers)) {
+            if ($null -eq $t) { continue }
+            $triggerByKey["$($t.condition)`0$($t.escalate_to)"] = $t
+        }
+    }
+    $triggers = @($triggerByKey.Values |
+        Sort-Object { $_.condition }, { $_.escalate_to } |
+        Select-Object -First 5)
+    $merged = [ordered]@{ recommended_tier = $winner.recommended_tier }
+    $winnerReason = ""
+    if ($winner.PSObject.Properties["reason"] -and $winner.reason) {
+        $winnerReason = [string]$winner.reason
+    }
+    $reason = "[Composed from $($routings.Count) evaluator(s)] $winnerReason".Trim()
+    if ($reason) {
+        if ($reason.Length -gt 300) { $reason = $reason.Substring(0, 300) }
+        $merged["reason"] = $reason
+    }
+    if ($triggers.Count -gt 0) {
+        $merged["escalation_triggers"] = $triggers
+    }
+    if ($winner.PSObject.Properties["estimated_tokens"]) {
+        $merged["estimated_tokens"] = $winner.estimated_tokens
+    }
+    if ($winner.PSObject.Properties["estimated_cost_usd"]) {
+        $merged["estimated_cost_usd"] = $winner.estimated_cost_usd
+    }
+    if ($winner.PSObject.Properties["tier_breakdown"] -and
+        $null -ne $winner.tier_breakdown -and
+        @($winner.tier_breakdown.PSObject.Properties).Count -gt 0) {
+        $merged["tier_breakdown"] = $winner.tier_breakdown
+    }
+    return $merged
 }
 
 function Get-LaneLagSummary($LaneStates) {
@@ -404,30 +475,46 @@ if ($composedOutcome -eq "iterate") {
     }
 }
 
-# Contradictions (findings on one subject with opposing kinds).
+# Contradictions (the Python composer's rule, verbatim): a subject
+# contradicts when supporting evidence (observed/inferred) coexists
+# with contradicting evidence (contradicted/unsupported), OR a
+# positive finding kind coexists with a negative finding kind.
+# Subjects are visited in first-appearance order (ordered map).
 $negativeKinds = @("unsupported_claim", "contradiction", "missing_evidence", "unverified_assertion", "provenance_gap", "coverage_gap", "traceability_gap")
 $contradictions = @()
-$bySubject = @{}
+$bySubject = [ordered]@{}
 foreach ($f in $allFindings) {
     $subj = if ($f.PSObject.Properties["subject"]) { $f.subject } else { "" }
-    if (-not $bySubject.ContainsKey($subj)) { $bySubject[$subj] = @() }
-    $bySubject[$subj] += $f
+    if (-not $bySubject.Contains($subj)) { $bySubject[$subj] = @() }
+    $bySubject[$subj] = @($bySubject[$subj]) + $f
 }
 foreach ($subj in $bySubject.Keys) {
-    $group = $bySubject[$subj]
-    if ($group.Count -ge 2) {
-        $kinds = @($group | ForEach-Object { $_.kind })
-        $hasNegative = ($kinds | Where-Object { $negativeKinds -contains $_ }).Count -gt 0
-        $hasPositive = ($kinds | Where-Object { $negativeKinds -notcontains $_ }).Count -gt 0
-        if ($hasPositive -and $hasNegative) {
-            $contradictions += [ordered]@{
-                subject = $subj
-                finding_ids = @($group | ForEach-Object { $_.id })
-                description = "Conflicting findings on subject '$subj'"
-            }
+    $group = @($bySubject[$subj])
+    if ($group.Count -lt 2) { continue }
+    $hasSupporting = $false
+    $hasContradicting = $false
+    foreach ($f in $group) {
+        if (-not $f.PSObject.Properties["evidence_refs"]) { continue }
+        foreach ($e in @($f.evidence_refs)) {
+            if ($null -eq $e) { continue }
+            if ($e.kind -eq "observed" -or $e.kind -eq "inferred") { $hasSupporting = $true }
+            if ($e.kind -eq "contradicted" -or $e.kind -eq "unsupported") { $hasContradicting = $true }
+        }
+    }
+    $kinds = @($group | ForEach-Object { $_.kind })
+    $hasNegative = ($kinds | Where-Object { $negativeKinds -contains $_ }).Count -gt 0
+    $hasPositive = ($kinds | Where-Object { $negativeKinds -notcontains $_ }).Count -gt 0
+    if (($hasSupporting -and $hasContradicting) -or ($hasPositive -and $hasNegative)) {
+        $contradictions += [ordered]@{
+            subject = $subj
+            finding_ids = @($group | ForEach-Object { $_.id })
+            description = "Conflicting findings on subject '$subj'"
         }
     }
 }
+
+# Model routing: merged across inputs; omitted when no input routes.
+$modelRouting = Merge-ModelRouting $results
 
 $summaryParts = "$($results.Count) evaluator(s) ran. Outcomes: $(($evaluatorSummaries | ForEach-Object { "$($_.evaluator_id)=$($_.outcome)" }) -join ', '). $($allFindings.Count) finding(s) total."
 if ($invalid.Count -gt 0) {
@@ -485,6 +572,9 @@ $composed = [ordered]@{
     }
     metadata = $metadata
     state = $evaluatorStates
+}
+if ($null -ne $modelRouting) {
+    $composed["model_routing"] = $modelRouting
 }
 
 Emit-Composed $composed
