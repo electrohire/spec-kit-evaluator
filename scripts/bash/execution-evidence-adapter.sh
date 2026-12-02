@@ -25,8 +25,9 @@
 #     blocking schema_violation result naming the version), never a
 #     pass. A malformed envelope fails closed the same way.
 #     Validation mirrors the engine's strict loader check for check,
-#     in the same order, with the same problem strings, in all three
-#     adapters.
+#     in the same order; the problem strings are the adapters' own
+#     canonical set, identical in all three adapters (not the engine
+#     loader's strings).
 #   * The envelope's per-requirement data is carried verbatim in
 #     metadata.execution_evidence — never merged or rescored.
 #
@@ -82,8 +83,8 @@ TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # ---------------------------------------------------------------------------
 # Shared jq definitions: validation (mirrors the engine's strict
-# loader, check for check, same order, same problem strings) and the
-# result shell.
+# loader's checks, same order; problem strings are the adapters'
+# canonical set) and the result shell.
 # ---------------------------------------------------------------------------
 
 read -r -d '' JQ_DEFS <<'JQ' || true
@@ -107,6 +108,18 @@ def string_list_problem($where):
     if (type != "array") or (map(type) | any(. != "string"))
     then "\($where) must be a list of strings" else null end;
 def in_list($list): . as $v | ($list | index($v)) != null;
+def applicability_problem($where):
+    field_problem($APPF; $where) as $fp
+    | if $fp then $fp
+      elif (.status | in_list($STATUSES)) | not
+      then "\($where).status \(.status | rep) is not an R3 applicability status"
+      elif (.relevant_changes | string_list_problem("\($where).relevant_changes")) != null
+      then (.relevant_changes | string_list_problem("\($where).relevant_changes"))
+      elif (.missing_test_ids | string_list_problem("\($where).missing_test_ids")) != null
+      then (.missing_test_ids | string_list_problem("\($where).missing_test_ids"))
+      elif (.understated_scope_paths | string_list_problem("\($where).understated_scope_paths")) != null
+      then (.understated_scope_paths | string_list_problem("\($where).understated_scope_paths"))
+      else null end;
 def record_problem($where):
     if type != "object" then "\($where) must be a JSON object"
     else field_problem($RECORDF; $where) as $fp
@@ -126,23 +139,8 @@ def record_problem($where):
       elif .applicability != null and (.applicability | type) != "object"
       then "\($where).applicability must be an object or null"
       elif .applicability != null
-      then (.applicability | field_problem($APPF; "\($where).applicability")) as $afp
-      | if $afp then $afp
-        elif (.applicability.status | in_list($STATUSES)) | not
-        then "\($where).applicability.status \(.applicability.status | rep) is not an R3 applicability status"
-        elif (.applicability.relevant_changes | string_list_problem("\($where).applicability.relevant_changes")) != null
-        then (.applicability.relevant_changes | string_list_problem("\($where).applicability.relevant_changes"))
-        elif (.applicability.missing_test_ids | string_list_problem("\($where).applicability.missing_test_ids")) != null
-        then (.applicability.missing_test_ids | string_list_problem("\($where).applicability.missing_test_ids"))
-        elif (.applicability.understated_scope_paths | string_list_problem("\($where).applicability.understated_scope_paths")) != null
-        then (.applicability.understated_scope_paths | string_list_problem("\($where).applicability.understated_scope_paths"))
-        elif .date_freshness != null and ((.date_freshness | in_list($FRESHNESS)) | not)
-        then "\($where).date_freshness \(.date_freshness | rep) is not an FR-8.6 freshness class"
-        elif (.counted | type) != "boolean"
-        then "\($where).counted must be a boolean"
-        elif .superseded_by != null and (.superseded_by | type) != "string"
-        then "\($where).superseded_by must be a string or null"
-        else null end
+           and ((.applicability | applicability_problem("\($where).applicability")) != null)
+      then (.applicability | applicability_problem("\($where).applicability"))
       elif .date_freshness != null and ((.date_freshness | in_list($FRESHNESS)) | not)
       then "\($where).date_freshness \(.date_freshness | rep) is not an FR-8.6 freshness class"
       elif (.counted | type) != "boolean"
@@ -223,6 +221,9 @@ emit_and_exit() {
     local outcome
     outcome="$(jq -r .outcome <<<"$result_json")"
     if [[ -n "$OUTPUT" ]]; then
+        # The PowerShell adapter creates a missing output parent
+        # directory; the Python and Bash adapters do the same.
+        mkdir -p "$(dirname "$OUTPUT")"
         printf '%s\n' "$result_json" > "$OUTPUT"
         echo "Execution evidence result written to $OUTPUT"
     else
