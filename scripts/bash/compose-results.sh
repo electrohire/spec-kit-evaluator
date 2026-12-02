@@ -5,7 +5,8 @@
 #   compose-results.sh --results-dir <path> --phase <phase> [--strategy strict|majority|optimistic] [--output <path>]
 #
 # Composition contract (Spec 003 FR-6), at parity with the Python
-# composer on outcomes and exit codes:
+# composer on outcomes, exit codes, contradictory_findings content,
+# and the merged model_routing block:
 #   * Empty composition fails closed: outcome "block", exit 2, with an
 #     explicit no-results finding — never "pass".
 #   * Every input is validated against the same minimum contract the
@@ -242,6 +243,59 @@ def resolve_outcome(outcomes; strategy):
     else
         (precedence | map(select(in_list(outcomes))) | .[0] // "pass")
     end;
+def negative_kinds: ["unsupported_claim", "contradiction", "missing_evidence",
+  "unverified_assertion", "provenance_gap", "coverage_gap", "traceability_gap"];
+def group_by_subject:
+    # Group findings by subject, preserving input order within each
+    # group and first-appearance order of subjects (the order the
+    # Python composer dict produces). Plain group_by would sort them.
+    (reduce .[] as $f ({order: [], groups: {}};
+        if .groups | has($f.subject) then .groups[$f.subject] += [$f]
+        else .order += [$f.subject] | .groups[$f.subject] = [$f] end)) as $acc
+    | [$acc.order[] | {subject: ., group: $acc.groups[.]}];
+def is_contradiction($group):
+    # The Python composer rule, verbatim: a subject contradicts when
+    # supporting evidence (observed/inferred) coexists with
+    # contradicting evidence (contradicted/unsupported), OR a positive
+    # finding kind coexists with a negative finding kind.
+    ($group | length) >= 2 and (
+      (any($group[]; any((.evidence_refs // [])[]; .kind == "observed" or .kind == "inferred"))
+       and any($group[]; any((.evidence_refs // [])[]; .kind == "contradicted" or .kind == "unsupported")))
+      or
+      (([$group[].kind | select(in_list(negative_kinds))] | length) > 0
+       and ([$group[].kind | select(in_list(negative_kinds) | not)] | length) > 0));
+def tier_precedence($t):
+    if $t == "premium" then 3
+    elif $t == "portfolio" then 2
+    elif $t == "standard" then 2
+    elif $t == "budget" then 1
+    else 0 end;
+def merge_model_routing($results):
+    # The Python composer merge, verbatim: the winning routing (by
+    # tier precedence, then tier name) contributes its tier, reason,
+    # headline estimates and tier breakdown; escalation triggers are
+    # merged across routings, deduplicated by (condition, escalate_to)
+    # with the last occurrence winning, sorted, and capped at 5.
+    ([$results[] | .model_routing | select(type == "object")
+      | select(.recommended_tier | (type == "string") and (length > 0))]) as $routings
+    | if ($routings | length) == 0 then null
+      else
+        (reduce $routings[] as $r (null;
+            if . == null then $r
+            elif ([tier_precedence($r.recommended_tier), $r.recommended_tier]
+                  > [tier_precedence(.recommended_tier), .recommended_tier]) then $r
+            else . end)) as $winner
+        | ([$routings[] | (.escalation_triggers // [])[]]
+           | reverse | unique_by([.condition, .escalate_to])
+           | sort_by([.condition, .escalate_to]) | .[0:5]) as $triggers
+        | ({ recommended_tier: $winner.recommended_tier,
+             reason: (("[Composed from \($routings | length) evaluator(s)] \($winner.reason // "")"
+                       | sub(" +$"; ""))[0:300]) }
+           + (if ($triggers | length) > 0 then { escalation_triggers: $triggers } else {} end)
+           + (if ($winner | has("estimated_tokens")) then { estimated_tokens: $winner.estimated_tokens } else {} end)
+           + (if ($winner | has("estimated_cost_usd")) then { estimated_cost_usd: $winner.estimated_cost_usd } else {} end)
+           + (if $winner.tier_breakdown then { tier_breakdown: $winner.tier_breakdown } else {} end))
+      end;
 def lane_states_of($results):
     # Spec 004 P5-V1: carry each lanes-carrying evaluator pair
     # through verbatim — never merged, averaged, or reduced.
@@ -310,6 +364,7 @@ def lane_lag_summary($states):
 | ([$results[] | select(.outcome == "iterate") | .next_action.target_phase // empty]
    | group_by(.) | map({ phase: .[0], count: length })
    | sort_by([-.count, .phase]) | .[0].phase // null) as $iterate_target
+| (merge_model_routing($results)) as $model_routing
 | {
     schema_version: "1.0",
     evaluator: { id: "composed", version: "1.0", name: "Composed (\($STRATEGY))" },
@@ -335,10 +390,11 @@ def lane_lag_summary($states):
         artifacts_evaluated: [],
         deterministic: true,
         evaluator_count: $results | length,
-        contradictory_findings: ([$all_findings | group_by(.subject) | .[] | select(length > 1) | {
-            subject: .[0].subject,
-            finding_ids: [.[].id],
-            description: "Conflicting findings on subject \(.[0].subject)"
+        contradictory_findings: ([$all_findings | group_by_subject[]
+            | select(is_contradiction(.group)) | {
+            subject: .subject,
+            finding_ids: [.group[].id],
+            description: "Conflicting findings on subject \u0027\(.subject)\u0027"
         }]),
         composition_strategy: $STRATEGY,
         evaluator_results: ([$results[] | { evaluator_id: .evaluator.id, outcome: .outcome, findings_count: (.findings | length) }]
@@ -351,7 +407,8 @@ def lane_lag_summary($states):
     + (if $STRATEGY != "strict" then { non_gating_reason: "Strategy \($STRATEGY) composes advisory outcomes; the result is marked non-gating and must not be used as a release gate (Spec 003 FR-6.6)." } else {} end)
     + (if (($outcomes | index("block")) != null and $composed_outcome != "block") then { block_overridden: true } else {} end)),
     state: ($selected | map({ key: .result.evaluator.id, value: (.result.state // {}) }) | from_entries)
-}'
+}
++ (if $model_routing != null then { model_routing: $model_routing } else {} end)'
 
 COMPOSED=$(jq -s "$COMPOSE_JQ" \
     --arg PHASE "$PHASE" \
