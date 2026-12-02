@@ -218,7 +218,7 @@ def _run_composers(results_dir: Path) -> dict[str, tuple[str, int]]:
     outcomes: dict[str, tuple[str, int]] = {}
     proc = subprocess.run(
         [sys.executable, str(PY_COMPOSE), "--results-dir", str(results_dir),
-         "--phase", PHASE, "--strategy", "strict", "--json"],
+         "--phase", PHASE, "--strategy", "strict"],
         capture_output=True, text=True, timeout=60)
     outcomes["python"] = (_parse_stdout_json(proc.stdout)["outcome"], proc.returncode)
     if os.name != "nt" and shutil.which("bash") and shutil.which("jq"):

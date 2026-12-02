@@ -76,6 +76,14 @@ Three implementations of one contract —
 envelope file and an existing phase, each emitting one standard
 evaluator result (stdout, or a file with `--output` / `-Output`).
 
+- **Registration.** The three adapters are registered in
+  `extension.yml` under `provides.scripts`
+  (`execution-evidence-adapter`, `execution-evidence-adapter-sh`,
+  `execution-evidence-adapter-ps`). They are deliberately not
+  entries in `evaluators.yml`: that file registers result-producing
+  evaluators (spec-structure); the adapters are a contract surface
+  invoked on an envelope, not discovered evaluators.
+
 - **Validation** mirrors the engine's strict loader
   (`aee.execution_contract.load_contract_envelope`) check for check,
   in the same order: JSON object;

@@ -2,7 +2,7 @@
 
 This repository uses Spec Kit **1.2.0**, the latest published CLI at this audit,
 with AEE extension **1.5.2** and evaluator extension **1.1.2** installed into its
-own `.specify/` tree. The compatible published engine tested is **1.5.3**.
+own `.specify/` tree. The compatible published engine tested is **1.6.0**.
 These are installed releases, not unreleased copies of this repository's code.
 
 | Component | Distribution / access | Dependency boundary |

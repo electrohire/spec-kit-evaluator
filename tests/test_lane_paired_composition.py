@@ -59,7 +59,7 @@ def _compose(directory: Path, files: dict[str, dict]):
         (directory / name).write_text(json.dumps(payload), encoding="utf-8")
     proc = subprocess.run(
         [sys.executable, str(COMPOSE), "--results-dir", str(directory),
-         "--phase", PHASE, "--strategy", "strict", "--json"],
+         "--phase", PHASE, "--strategy", "strict"],
         capture_output=True, text=True, timeout=60,
     )
     return proc.returncode, json.loads(proc.stdout) if proc.stdout.strip() else None, proc.stderr

@@ -56,7 +56,7 @@ def _compose(directory: Path, phase: str = PHASE, strategy: str = "strict",
              env: dict | None = None):
     proc = subprocess.run(
         [sys.executable, str(COMPOSE), "--results-dir", str(directory),
-         "--phase", phase, "--strategy", strategy, "--json"],
+         "--phase", phase, "--strategy", strategy],
         capture_output=True, text=True, timeout=60, env=env,
     )
     parsed = None

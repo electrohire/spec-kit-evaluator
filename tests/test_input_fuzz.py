@@ -1,4 +1,11 @@
-"""Reproducible input fuzzing: malformed results must block without mutation."""
+"""Reproducible input fuzzing: malformed results must block without mutation.
+
+Deliberate overlap: tests/test_fuzz_target.py drives the same
+composer through the instrumented fuzz/composer_target.py harness
+with the same seed. The overlap is intentional — this file loads
+the composer module directly, and the two entry points must agree
+on malformed-input behavior.
+"""
 
 import importlib.util
 import random

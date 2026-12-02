@@ -53,6 +53,21 @@ provides:
     description: Compose multiple evaluator results (PowerShell)
     runtimes:
     - powershell
+  - name: execution-evidence-adapter
+    file: scripts/python/execution_evidence_adapter.py
+    description: Adapt an AEE execution-evidence contract envelope to a standard evaluator result (Python)
+    runtimes:
+    - python
+  - name: execution-evidence-adapter-sh
+    file: scripts/bash/execution-evidence-adapter.sh
+    description: Adapt an AEE execution-evidence contract envelope to a standard evaluator result (POSIX shell)
+    runtimes:
+    - bash
+  - name: execution-evidence-adapter-ps
+    file: scripts/powershell/execution-evidence-adapter.ps1
+    description: Adapt an AEE execution-evidence contract envelope to a standard evaluator result (PowerShell)
+    runtimes:
+    - powershell
 hooks:
   after_specify:
   - command: speckit.evaluator.run
